@@ -4,7 +4,7 @@ This is a containerised lakehouse for analysing open-weight and closed AI models
 
 The question behind it: a solo founder is choosing which models to build on. Should they pay for a closed model's API, use an open model through a provider, or rent a server and self-host? And at what traffic level does each option pay off?
 
-> **Status:** early development. Only the OpenRouter polling scripts exist so far. The architecture below is the agreed design; it is being built.
+> **Status:** early development. The Docker Compose stack and the OpenRouter polling scripts exist. The pipelines that run on the stack are still being built; the architecture below is the agreed design.
 
 ## Data sources
 
@@ -78,6 +78,39 @@ OpenRouter ──(Python producers)──► Kafka ──► Spark archive ─�
 - what you give up by choosing the cheapest endpoint
 - the live share of requests going to open vs closed models
 
+## Running the stack
+
+Requires Docker with Compose 2.20 or newer. The full stack needs about 5 GB of free memory.
+
+1. Copy `.env.example` to `.env` and fill in every value. The comments show how to generate each one.
+2. Start the core services (Postgres, HDFS, Hive Metastore, Spark):
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+3. Add the rest by profile, as needed:
+
+   ```bash
+   docker compose --profile stream up -d          # Kafka
+   docker compose --profile orchestration up -d   # Airflow
+   docker compose --profile serving up -d         # Trino and Superset
+   docker compose --profile debug up -d           # Kafka UI
+   ```
+
+Stop everything with `docker compose --profile '*' down`. Adding `-v` also deletes all data.
+
+| Service | Address |
+|---|---|
+| Superset | http://localhost:8088 (user `admin`) |
+| Airflow | http://localhost:8080 |
+| Trino | http://localhost:9080 (user `developer`) |
+| Spark master | http://localhost:8000 |
+| HDFS NameNode | http://localhost:9870 |
+| Kafka UI | http://localhost:8092 |
+
+All ports are published on localhost only.
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.12.
@@ -93,6 +126,9 @@ Polled responses are written under `src/model_analysis/data/openrouter/`, which 
 ## Repository layout
 
 ```
+compose.yaml          entry point: includes every component, declares the network and volumes
+infra/<component>/    Compose file, Dockerfile and config for each component
+dags/                 Airflow DAGs
 src/model_analysis/
   ingestion/stream/   OpenRouter polling scripts (endpoints, activity)
   data/               local recordings (git-ignored)

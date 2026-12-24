@@ -1,0 +1,51 @@
+x-hadoop: &hadoop
+  image: model-analysis/hdfs:3.5.0
+  build: .
+  networks:
+    - lakehouse
+
+x-datanode: &datanode
+  <<: *hadoop
+  command: ["hdfs", "datanode"]
+  depends_on:
+    namenode:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD-SHELL", "hdfs dfsadmin -report | grep -q 'Live datanodes (2)'"]
+    interval: 5s
+    timeout: 10s
+    retries: 30
+
+services:
+  namenode:
+    <<: *hadoop
+    container_name: namenode
+    hostname: namenode
+    command: ["hdfs", "namenode"]
+    ports:
+      - "127.0.0.1:9870:9870"
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name
+    environment:
+      # The starter formats on first run; `current` is created by formatting.
+      ENSURE_NAMENODE_DIR: /hadoop/dfs/name/current
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z namenode 9000"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  datanode1:
+    <<: *datanode
+    container_name: datanode1
+    hostname: datanode1
+    volumes:
+      - hadoop_datanode1:/hadoop/dfs/data
+
+  datanode2:
+    <<: *datanode
+    container_name: datanode2
+    hostname: datanode2
+    volumes:
+      - hadoop_datanode2:/hadoop/dfs/data

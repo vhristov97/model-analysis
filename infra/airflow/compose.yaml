@@ -1,0 +1,92 @@
+# The triggerer is not run. Re-add it if a DAG uses deferrable operators.
+
+x-airflow-common: &airflow-common
+  image: model-analysis/airflow:3.3.2
+  build: .
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${POSTGRES_PASSWORD_AIRFLOW:?set POSTGRES_PASSWORD_AIRFLOW in .env}@postgres:5432/airflow
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW__CORE__FERNET_KEY:?set AIRFLOW__CORE__FERNET_KEY in .env}
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.api_fastapi.auth.managers.simple.simple_auth_manager.SimpleAuthManager
+    # No login: everyone who reaches the UI is an admin (published on localhost only).
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-webserver:8080/execution/
+    AIRFLOW__API__BASE_URL: http://localhost:8080/
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW__API_AUTH__JWT_SECRET:?set AIRFLOW__API_AUTH__JWT_SECRET in .env}
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    # JSON form: a URI would drop the spark:// scheme that spark-submit needs.
+    AIRFLOW_CONN_SPARK_DEFAULT: '{"conn_type": "spark", "host": "spark://spark-master", "port": 7077}'
+    # spark-submit runs the driver here, so it needs the cluster's client settings.
+    SPARK_CONF_DIR: /opt/spark-conf
+    HADOOP_CONF_DIR: /opt/spark-conf
+  volumes:
+    - ../../dags:/opt/airflow/dags:ro
+    - airflow_logs:/opt/airflow/logs
+    - ../spark/config:/opt/spark-conf:ro
+  user: "50000:0"
+  networks:
+    - lakehouse
+  depends_on: &airflow-depends-on
+    postgres:
+      condition: service_healthy
+
+# For the long-running components, which also wait for the DB migration.
+x-airflow-service: &airflow-service
+  <<: *airflow-common
+  profiles:
+    - orchestration
+  restart: always
+  depends_on:
+    <<: *airflow-depends-on
+    airflow-init:
+      condition: service_completed_successfully
+
+services:
+  airflow-init:
+    <<: *airflow-common
+    profiles:
+      - orchestration
+    # Root, to hand the log volume to the airflow user.
+    user: "0:0"
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        /entrypoint airflow db migrate
+        chown -R 50000:0 /opt/airflow/logs
+
+  # Airflow 3 serves the UI and REST API through `api-server`.
+  airflow-webserver:
+    <<: *airflow-service
+    command: api-server
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  airflow-scheduler:
+    <<: *airflow-service
+    command: scheduler
+    healthcheck:
+      test: ["CMD", "airflow", "jobs", "check", "--job-type", "SchedulerJob"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  airflow-dag-processor:
+    <<: *airflow-service
+    command: dag-processor
+
+  airflow-cli:
+    <<: *airflow-common
+    profiles:
+      - debug
+    command: ["bash", "-c", "airflow"]

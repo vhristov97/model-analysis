@@ -1,0 +1,60 @@
+x-superset-common: &superset-common
+  image: model-analysis/superset:6.1.0
+  build: .
+  profiles:
+    - serving
+  environment: &superset-env
+    SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?set SUPERSET_SECRET_KEY in .env}
+    POSTGRES_PASSWORD_SUPERSET: ${POSTGRES_PASSWORD_SUPERSET:?set POSTGRES_PASSWORD_SUPERSET in .env}
+  networks:
+    - lakehouse
+
+services:
+  superset-init:
+    <<: *superset-common
+    environment:
+      <<: *superset-env
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:?set SUPERSET_ADMIN_PASSWORD in .env}
+    # Safe to rerun. An existing admin keeps its current password.
+    # create-admin exits 0 even when it fails, hence the output check.
+    # Trino has no authentication: "superset" being read-only there is
+    # authorization only.
+    command:
+      - bash
+      - -c
+      - |
+        set -euo pipefail
+        superset db upgrade
+        out=$$(superset fab create-admin --username admin --firstname Superset \
+          --lastname Admin --email admin@superset.local \
+          --password "$$SUPERSET_ADMIN_PASSWORD")
+        echo "$$out"
+        grep -qE 'Admin User admin created|User already exists' <<<"$$out"
+        superset init
+        superset set-database-uri -d Trino -u trino://superset@trino:8080/iceberg
+    healthcheck:
+      disable: true
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  superset:
+    <<: *superset-common
+    ports:
+      - "127.0.0.1:8088:8088"
+    environment:
+      <<: *superset-env
+      GUNICORN_TIMEOUT: "300"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8088/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      superset-init:
+        condition: service_completed_successfully

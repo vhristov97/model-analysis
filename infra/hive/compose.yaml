@@ -1,0 +1,30 @@
+services:
+  hive-metastore:
+    image: model-analysis/hive:4.0.0
+    build: .
+    container_name: hive-metastore
+    hostname: hive-metastore
+    environment:
+      SERVICE_NAME: metastore
+      DB_DRIVER: postgres
+      HIVE_CUSTOM_CONF_DIR: /hive_custom_conf
+      # IS_RESUME stays unset so the entrypoint creates or upgrades the schema on start.
+      # Read by config/hive-site.xml. Not passed through SERVICE_OPTS, which the entrypoint prints to the log.
+      POSTGRES_PASSWORD_HIVE: ${POSTGRES_PASSWORD_HIVE:?set POSTGRES_PASSWORD_HIVE in .env}
+    volumes:
+      - ./config:/hive_custom_conf:ro
+    ports:
+      - "127.0.0.1:9083:9083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      namenode:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/9083'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - lakehouse
