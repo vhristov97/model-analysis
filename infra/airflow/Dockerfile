@@ -22,7 +22,7 @@ RUN uv pip install --no-cache \
 # pyspark-client, which the Spark provider pulls in, installs into the same package directory.
 RUN uv pip uninstall pyspark-client \
     && uv pip install --no-cache pyspark==4.1.4 \
-    && JAR = "$(python -c 'import pyspark; print(pyspark.__path__[0])')/jars/iceberg-spark-runtime.jar" \
+    && JAR="$(python -c 'import pyspark; print(pyspark.__path__[0])')/jars/iceberg-spark-runtime.jar" \
     && curl --fail --location --retry 3 --output $JAR \
       https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-4.1_2.13/1.12.0/iceberg-spark-runtime-4.1_2.13-1.12.0.jar \
     && echo "3123c3798af642dd537230923548e013ef41cc28b6626e5225808cf5670a0f82  $JAR" | sha256sum --check -
