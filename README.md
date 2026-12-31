@@ -105,8 +105,11 @@ Stop everything with `docker compose --profile '*' down`. Adding `-v` also delet
 | Superset | http://localhost:8088 (user `admin`) |
 | Airflow | http://localhost:8080 |
 | Trino | http://localhost:9080 (user `developer`) |
-| Spark master | http://localhost:8000 |
-| HDFS NameNode | http://localhost:9870 |
+| Spark master | http://localhost:8000 (UI), `spark://localhost:7077` (job submission) |
+| Spark workers | http://localhost:8001, http://localhost:8002 |
+| HDFS NameNode | http://localhost:9870 (UI), `hdfs://localhost:9000` (file system) |
+| Hive Metastore | `thrift://localhost:9083` |
+| Kafka | `localhost:29092` |
 | Kafka UI | http://localhost:8092 |
 
 All ports are published on localhost only.
