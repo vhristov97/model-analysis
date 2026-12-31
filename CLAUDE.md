@@ -74,6 +74,8 @@ Output goes to `src/model_analysis/data/openrouter/endpoints/<model>/<DD-MM-YYYY
 
 **Rule:** every component runs in Docker (Compose).
 
+**Diagram:** `docs/architecture/diagram.png` shows every component, data flow and Airflow trigger. Read the PNG when you need the overall picture. Its editable source is `docs/architecture/diagram.excalidraw` (large JSON, so don't read it whole). If the architecture changes, tell the user that both files need updating; the PNG is exported from Excalidraw by hand and is embedded in `README.md`.
+
 **Storage**
 
 All three zones live on HDFS.

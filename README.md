@@ -22,18 +22,9 @@ The OpenRouter routes are public, anonymous and undocumented, so they may change
 
 All components run in Docker.
 
-```
-HF hub-stats ──(bash, weekly)──────────────────────────────┐
-                                                           ▼
-OpenRouter ──(Python producers)──► Kafka ──► Spark archive ──► Bronze (HDFS, raw files)
-                                     │                          │
-                                     │                          ▼ Spark batch
-                                     │                    Silver (Iceberg) ──► Gold (Iceberg)
-                                     │                                            ▲
-                                     └──► Spark Structured Streaming (S01–S05) ───┘
-                                                                                  │
-                                                     Superset ◄── Trino ◄─────────┘
-```
+![Architecture diagram: batch and stream data flow from Hugging Face and OpenRouter through Kafka, Spark and HDFS to Trino and Superset, orchestrated by Airflow](docs/architecture/diagram.png)
+
+The diagram's source is [`diagram.excalidraw`](docs/architecture/diagram.excalidraw), which can be edited at [excalidraw.com](https://excalidraw.com).
 
 - **Storage:** an HDFS medallion lakehouse.
   - Bronze holds raw files, append-only, and can be used to rebuild everything above it.
