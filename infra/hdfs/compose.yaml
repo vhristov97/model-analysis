@@ -9,7 +9,7 @@ x-datanode: &datanode
   command: ["hdfs", "datanode"]
   depends_on:
     namenode:
-      condition: service_healthy
+      condition: service_started
   healthcheck:
     test: ["CMD-SHELL", "hdfs dfsadmin -report | grep -q 'Live datanodes (2)'"]
     interval: 5s
@@ -31,7 +31,7 @@ services:
       # The starter formats on first run; `current` is created by formatting.
       ENSURE_NAMENODE_DIR: /hadoop/dfs/name/current
     healthcheck:
-      test: ["CMD-SHELL", "nc -z namenode 9000"]
+      test: ["CMD-SHELL", "nc -z namenode 9000 && hdfs dfsadmin -safemode get | grep -q 'Safe mode is OFF'"]
       interval: 5s
       timeout: 10s
       retries: 30
