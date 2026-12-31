@@ -1,0 +1,13 @@
+{
+  "catalogs": [
+    { "user": "developer", "catalog": ".*", "allow": "all" },
+    { "user": "superset", "catalog": "iceberg|system", "allow": "read-only" }
+  ],
+  "procedures": [
+    { "user": "developer", "privileges": ["EXECUTE", "GRANT_EXECUTE"] }
+  ],
+  "queries": [
+    { "user": "developer", "allow": ["execute", "view", "kill"] },
+    { "user": "superset", "allow": ["execute"] }
+  ]
+}

@@ -1,0 +1,23 @@
+# Each component lives in infra/<name>/compose.yaml. Networks and volumes are declared only here.
+name: model-analysis
+
+include:
+  - infra/postgres/compose.yaml
+  - infra/hdfs/compose.yaml
+  - infra/hive/compose.yaml
+  - infra/spark/compose.yaml
+  - infra/kafka/compose.yaml
+  - infra/airflow/compose.yaml
+  - infra/trino/compose.yaml
+  - infra/superset/compose.yaml
+
+networks:
+  lakehouse:
+
+volumes:
+  postgres_data:
+  hadoop_namenode:
+  hadoop_datanode1:
+  hadoop_datanode2:
+  kafka_data:
+  airflow_logs:

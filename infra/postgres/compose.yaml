@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:17.7
+    container_name: postgres
+    hostname: postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD_HIVE: ${POSTGRES_PASSWORD_HIVE:?set POSTGRES_PASSWORD_HIVE in .env}
+      POSTGRES_PASSWORD_AIRFLOW: ${POSTGRES_PASSWORD_AIRFLOW:?set POSTGRES_PASSWORD_AIRFLOW in .env}
+      POSTGRES_PASSWORD_SUPERSET: ${POSTGRES_PASSWORD_SUPERSET:?set POSTGRES_PASSWORD_SUPERSET in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP on purpose: the temporary server used during init listens only on the unix socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+    networks:
+      - lakehouse

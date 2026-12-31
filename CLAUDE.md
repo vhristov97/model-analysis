@@ -6,11 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is a containerised lakehouse that compares open-weight and closed AI models. It has two inputs: a batch Hugging Face Hub metadata snapshot, and a stream polled from OpenRouter's undocumented frontend API. The end user is one SQL-literate founder who works through Superset.
 
-**Status:** early. The repo has only the Python package skeleton and two OpenRouter polling scripts. Everything under "Target architecture" is agreed design that has not been built yet.
+**Status:** early. The repo has the Docker Compose stack (`compose.yaml` and `infra/`), the Python package skeleton and two OpenRouter polling scripts. The services run, but the pipelines under "Target architecture" (ingestion, Spark jobs, producers, DAGs, dashboards) are agreed design that has not been built yet.
 
 ## Commands
 
-The project is managed with uv and needs Python 3.12. It depends only on `requests`.
+The project is managed with uv and needs Python 3.12. It depends only on `requests`. Use uv for every Python install, including inside Dockerfiles; never `pip install`.
 
 ```bash
 uv sync                                                    # create .venv and install the package (editable)
@@ -18,7 +18,33 @@ uv run python -m model_analysis.ingestion.stream.endpoints # one poll of the end
 uv run python -m model_analysis.ingestion.stream.activity  # one poll of the activity route (see known issues)
 ```
 
-There are no tests, linter, Docker Compose file or Airflow DAGs yet.
+There are no tests, linter or Airflow DAGs yet.
+
+```bash
+docker compose up -d --build                                         # core: postgres, hdfs, hive-metastore, spark
+docker compose --profile orchestration --profile serving up -d       # add Airflow, Trino and Superset
+docker compose --profile stream up -d                                # add Kafka
+docker compose --profile '*' down                                    # stop everything; add -v only to delete all data
+```
+
+## Compose stack
+
+- The root `compose.yaml` only has the project name, the `include` list, and all networks and volumes. Each component has its own `infra/<name>/` folder with its compose file, Dockerfile and config. Always run Compose from the root: a component file on its own fails, because it doesn't declare the network and volumes.
+- **Profiles:** core services have none. The others are `stream` (kafka), `orchestration` (Airflow), `serving` (Trino, Superset) and `debug` (kafka-ui, airflow-cli). A service may only depend on core services or on services in its own profile.
+- **`.env`** holds secrets only; `.env.example` lists them. Fixed settings go in the component's compose file or `config/`. Don't use `env_file`: give each service only the variables it needs.
+- All ports are published on 127.0.0.1 only. Airflow and Trino have no login.
+
+| Component | Version | Notes |
+|---|---|---|
+| Spark | 4.1.4 | Iceberg has no runtime for 4.2 or newer. `pyspark` in `infra/airflow/Dockerfile` must be the same version. |
+| Iceberg | 1.12.0 | The runtime jar is in both the Spark and Airflow images. |
+| Hive Metastore | 4.0.0 | Don't upgrade: 4.0.1, 4.1.0 and 4.2.1 reject the `get_table` call that Spark's Hive client makes. |
+| Trino | 484 | User `superset` is read-only; user `developer` has full access. |
+| Airflow | 3.3.2 | LocalExecutor, no triggerer. Uses Python 3.10, like the Spark image. |
+
+- Tables have the same name in Spark and Trino: `iceberg.<schema>.<table>`.
+- Airflow mounts `infra/spark/config`, because `spark-submit` runs the driver in the scheduler container.
+- The Postgres init script and `CLUSTER_ID` only take effect on empty volumes.
 
 ## Live recorder: don't break it
 
@@ -44,7 +70,7 @@ Output goes to `src/model_analysis/data/openrouter/endpoints/<model>/<DD-MM-YYYY
   - The agreed design is to store the **unchanged response body plus the recorder's fetch timestamp**.
   - The first recording lost `activity`'s `cachedAt` because of this.
 
-## Target architecture (agreed; not built yet)
+## Target architecture (agreed; services run, pipelines not built yet)
 
 **Rule:** every component runs in Docker (Compose).
 
